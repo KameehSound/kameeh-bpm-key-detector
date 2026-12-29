@@ -1,13 +1,16 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <memory>
 #include "DSP/AnalysisData.h"
+#include "DSP/AudioFileAnalyzer.h"
 
-class KameehAudioProcessor final : public juce::AudioProcessor
+class KameehAudioProcessor final : public juce::AudioProcessor,
+                                   public juce::ChangeBroadcaster
 {
 public:
     KameehAudioProcessor();
-    ~KameehAudioProcessor() override = default;
+    ~KameehAudioProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -36,11 +39,17 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // Phase 2 DROP mode file analysis & reset controls
+    void analyzeAudioFile (const juce::File& file);
+    void resetAnalysis();
+
     kameeh::dsp::AnalysisState& getAnalysisState() noexcept { return analysisState; }
     const kameeh::dsp::AnalysisState& getAnalysisState() const noexcept { return analysisState; }
 
 private:
-    kameeh::dsp::AnalysisState analysisState;
+    kameeh::dsp::AnalysisState     analysisState;
+    kameeh::dsp::AudioFileAnalyzer fileAnalyzer;
+    std::shared_ptr<std::atomic<bool>> aliveFlag { std::make_shared<std::atomic<bool>> (true) };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KameehAudioProcessor)
 };

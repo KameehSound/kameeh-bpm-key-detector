@@ -26,28 +26,31 @@ public:
 
         div2Button.onClick = [this]()
         {
-            if (bpm * 0.5 >= 20.0)
-            {
-                bpm *= 0.5;
-                if (onBpmChanged)
-                    onBpmChanged (bpm);
-                repaint();
-            }
+            if (! hasValidBpm() || bpm * 0.5 < 20.0)
+                return;
+
+            bpm = std::round ((bpm * 0.5) * 10.0) / 10.0;
+            if (onBpmChanged)
+                onBpmChanged (bpm);
+            repaint();
         };
 
         mul2Button.onClick = [this]()
         {
-            if (bpm * 2.0 <= 999.0)
-            {
-                bpm *= 2.0;
-                if (onBpmChanged)
-                    onBpmChanged (bpm);
-                repaint();
-            }
+            if (! hasValidBpm() || bpm * 2.0 > 999.0)
+                return;
+
+            bpm = std::round ((bpm * 2.0) * 10.0) / 10.0;
+            if (onBpmChanged)
+                onBpmChanged (bpm);
+            repaint();
         };
 
         copyButton.onClick = [this]()
         {
+            if (! hasValidBpm())
+                return;
+
             juce::SystemClipboard::copyTextToClipboard (juce::String (bpm, 1));
             copyButton.setButtonText ("COPIED!");
             copyButton.repaint();
@@ -66,8 +69,20 @@ public:
 
     void setState (const dsp::AnalysisState& state)
     {
-        bpm    = state.displayBpm;
-        locked = state.bpmLocked;
+        bpm    = (state.status == dsp::AnalysisStatus::Ready) ? state.displayBpm : 0.0;
+        locked = (state.status == dsp::AnalysisStatus::Ready) && state.bpmLocked && (bpm > 0.0);
+
+        const bool controlsActive = hasValidBpm();
+        div2Button.setEnabled (controlsActive);
+        mul2Button.setEnabled (controlsActive);
+        copyButton.setEnabled (controlsActive);
+
+        if (! controlsActive && copyButton.getButtonText() != "COPY")
+        {
+            stopTimer();
+            copyButton.setButtonText ("COPY");
+        }
+
         repaint();
     }
 
@@ -96,35 +111,40 @@ public:
         g.setColour (juce::Colour (0xFFE0E0D8));
         g.drawHorizontalLine (38, 14.0f, bounds.getWidth() - 14.0f);
 
-        // Large BPM value
-        const auto bpmText = juce::String (bpm, 1);
+        // Large BPM value ("---" when Idle/Analyzing, "128.0" when Ready)
+        const bool valid = hasValidBpm();
+        const juce::String bpmText = valid ? juce::String (bpm, 1) : "---";
         const float fontSize = (bpmText.length() > 5) ? 42.0f : 50.0f;
         const auto bpmFont = Theme::makeFont (fontSize, true, -0.015f);
 
-        g.setColour (Theme::textPrimary);
+        g.setColour (valid ? Theme::textPrimary : Theme::textMuted);
         g.setFont (bpmFont);
         g.drawText (bpmText, 15, 55, 152, 54, juce::Justification::centredLeft, false);
 
         // Orange BPM badge aligned snugly next to the BPM digits
         const float textW = Theme::measureStringWidth (bpmFont, bpmText);
-        const float badgeX = juce::jlimit (120.0f, 165.0f, 15.0f + textW + 8.0f);
+        const float badgeX = valid
+                                 ? juce::jlimit (118.0f, 165.0f, 15.0f + textW + 8.0f)
+                                 : 161.0f;
         KameehLookAndFeel::drawBadge (g, { badgeX, 76.0f, 46.0f, 23.0f }, "BPM", Theme::accentOrange, 12.2f);
 
-        // Green LOCKED LED indicator below COPY button
+        // Green LOCKED LED indicator below COPY button (OFF while Idle / Analyzing!)
         KameehLookAndFeel::drawLed (g, { 157.0f, 189.0f }, 3.5f, Theme::accentGreen, locked);
 
-        g.setColour (Theme::textSecondary);
+        g.setColour (locked ? Theme::textSecondary : Theme::textMuted);
         g.setFont (Theme::makeFont (10.0f, false, 0.04f));
         g.drawText ("LOCKED", 167, 181, 48, 16, juce::Justification::centredLeft, false);
     }
 
 private:
-    double bpm  { 128.0 };
-    bool locked { true };
+    double bpm  { 0.0 };
+    bool locked { false };
 
     juce::TextButton div2Button { juce::CharPointer_UTF8 ("\xc3\xb7" "2") };
     juce::TextButton mul2Button { juce::CharPointer_UTF8 ("\xc3\x97" "2") };
     juce::TextButton copyButton { "COPY" };
+
+    bool hasValidBpm() const noexcept { return bpm > 0.0; }
 
     void timerCallback() override
     {

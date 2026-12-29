@@ -15,10 +15,28 @@ FetchContent_Declare(
     GIT_SHALLOW    TRUE
 )
 
+FetchContent_Declare(
+    minibpm
+    GIT_REPOSITORY https://github.com/breakfastquay/minibpm.git
+    GIT_TAG        43de9911eee6ebad20454732223dc141b73a9e6f
+)
+
 FetchContent_MakeAvailable(JUCE)
+
+FetchContent_GetProperties(minibpm)
+if(NOT minibpm_POPULATED)
+    FetchContent_Populate(minibpm)
+endif()
+
+# Suppress strict warning flags on third-party MiniBpm.cpp while keeping strict warnings on Source/
+set_source_files_properties(
+    ${minibpm_SOURCE_DIR}/src/MiniBpm.cpp
+    PROPERTIES COMPILE_OPTIONS "-w"
+)
 
 juce_add_plugin(KameehBpmKeyDetector
     COMPANY_NAME                "Kameeh Audio Labs"
+    BUNDLE_ID                   "com.kameehaudiolabs.bpmkeydetector"
     COMPANY_WEBSITE             "https://instagram.com/kameeh_"
     PLUGIN_MANUFACTURER_CODE    KmAu
     PLUGIN_CODE                 Kbkd
@@ -35,11 +53,18 @@ juce_add_plugin(KameehBpmKeyDetector
 
 target_sources(KameehBpmKeyDetector
     PRIVATE
+        ${minibpm_SOURCE_DIR}/src/MiniBpm.cpp
         Source/PluginProcessor.cpp
         Source/PluginProcessor.h
         Source/PluginEditor.cpp
         Source/PluginEditor.h
         Source/DSP/AnalysisData.h
+        Source/DSP/BpmDetector.cpp
+        Source/DSP/BpmDetector.h
+        Source/DSP/KeyDetector.cpp
+        Source/DSP/KeyDetector.h
+        Source/DSP/AudioFileAnalyzer.cpp
+        Source/DSP/AudioFileAnalyzer.h
         Source/UI/KameehTheme.h
         Source/UI/KameehLookAndFeel.cpp
         Source/UI/KameehLookAndFeel.h
@@ -53,6 +78,8 @@ target_sources(KameehBpmKeyDetector
 target_include_directories(KameehBpmKeyDetector
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/Source
+    PRIVATE
+        ${minibpm_SOURCE_DIR}/src
 )
 
 target_compile_definitions(KameehBpmKeyDetector
@@ -61,7 +88,6 @@ target_compile_definitions(KameehBpmKeyDetector
         JUCE_USE_CURL=0
         JUCE_USE_MP3AUDIOFORMAT=1
         JUCE_VST3_CAN_REPLACE_VST2=0
-        JUCE_DISPLAY_SPLASH_SCREEN=0
 )
 
 target_link_libraries(KameehBpmKeyDetector
@@ -74,6 +100,52 @@ target_link_libraries(KameehBpmKeyDetector
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+option(KAMEEH_BUILD_TESTS "Build DSP unit tests" ON)
+
+if(KAMEEH_BUILD_TESTS)
+    enable_testing()
+
+    juce_add_console_app(KameehDspTests
+        PRODUCT_NAME "KameehDspTests"
+    )
+
+    target_sources(KameehDspTests
+        PRIVATE
+            Tests/DspEngineTests.cpp
+            ${minibpm_SOURCE_DIR}/src/MiniBpm.cpp
+            Source/DSP/BpmDetector.cpp
+            Source/DSP/KeyDetector.cpp
+            Source/DSP/AudioFileAnalyzer.cpp
+    )
+
+    target_include_directories(KameehDspTests
+        PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/Source
+            ${minibpm_SOURCE_DIR}/src
+    )
+
+    target_compile_definitions(KameehDspTests
+        PRIVATE
+            JUCE_USE_MP3AUDIOFORMAT=1
+            JUCE_WEB_BROWSER=0
+            JUCE_USE_CURL=0
+    )
+
+    target_link_libraries(KameehDspTests
+        PRIVATE
+            juce::juce_core
+            juce::juce_audio_basics
+            juce::juce_audio_formats
+            juce::juce_dsp
+            juce::juce_events
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags
+    )
+
+    add_test(NAME KameehDspTests COMMAND KameehDspTests)
+endif()
 
 option(KAMEEH_BUILD_SNAPSHOT_TOOL "Build headless UI snapshot utility for visual verification" OFF)
 
